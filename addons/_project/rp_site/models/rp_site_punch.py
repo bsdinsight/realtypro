@@ -44,6 +44,12 @@ class RpSitePunch(models.Model):
         string='Quá hạn', compute='_compute_is_overdue')
     diary_id = fields.Many2one(
         'rp.site.diary', string='Phát hiện từ nhật ký', ondelete='set null')
+    safety_line_id = fields.Many2one(
+        'rp.site.safety.inspection.line', string='Sinh từ mục kiểm tra',
+        ondelete='set null', readonly=True, copy=False)
+    safety_inspection_id = fields.Many2one(
+        'rp.site.safety.inspection', string='Sinh từ phiếu kiểm tra an toàn',
+        related='safety_line_id.inspection_id', store=True, index=True)
     assigned_user_id = fields.Many2one(
         'res.users', string='Người theo dõi',
         default=lambda self: self.env.user)

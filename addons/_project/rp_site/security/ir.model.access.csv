@@ -13,3 +13,7 @@ access_rp_site_toolbox_user,rp.site.toolbox.user,model_rp_site_toolbox,re_base.g
 access_rp_site_toolbox_manager,rp.site.toolbox.manager,model_rp_site_toolbox,re_base.group_re_manager,1,1,1,1
 access_rp_site_incident_user,rp.site.incident.user,model_rp_site_incident,re_base.group_re_user,1,1,1,0
 access_rp_site_incident_manager,rp.site.incident.manager,model_rp_site_incident,re_base.group_re_manager,1,1,1,1
+access_rp_site_safety_template_user,rp.site.safety.template.user,model_rp_site_safety_template,re_base.group_re_user,1,0,0,0
+access_rp_site_safety_template_manager,rp.site.safety.template.manager,model_rp_site_safety_template,re_base.group_re_manager,1,1,1,1
+access_rp_site_safety_template_line_user,rp.site.safety.template.line.user,model_rp_site_safety_template_line,re_base.group_re_user,1,0,0,0
+access_rp_site_safety_template_line_manager,rp.site.safety.template.line.manager,model_rp_site_safety_template_line,re_base.group_re_manager,1,1,1,1

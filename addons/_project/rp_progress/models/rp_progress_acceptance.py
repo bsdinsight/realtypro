@@ -232,9 +232,14 @@ class RpProgressAcceptance(models.Model):
         Có CẢ TỪNG DÒNG khối lượng, không chỉ tổng: hai dòng bù trừ cho
         nhau thì tổng không đổi mà nội dung nghiệm thu đã khác hẳn —
         băm mỗi tổng là chừa đúng cửa đó.
+
+        KHÔNG có trạng thái và ngày duyệt: đó là KẾT QUẢ của việc ký chứ
+        không phải nội dung người ký bảo chứng. Bản trước băm cả hai, nên
+        các bên ký lúc "Đã đề xuất" rồi chủ đầu tư bấm Duyệt là mọi chữ ký
+        tự báo "đã sửa sau khi ký". Đổi chuỗi này thì phải kèm bước chuyển
+        dữ liệu băm lại chữ ký cũ (xem migrations/19.0.2.2.0).
         """
         self.ensure_one()
-        tt = dict(self._fields['state'].selection)
         dong = []
         for l in self.line_ids.sorted('id'):
             dong.append('  %s | %s | đơn giá %.2f | KL kỳ %s | luỹ kế %s '
@@ -252,12 +257,10 @@ class RpProgressAcceptance(models.Model):
             'Nhà thầu: %s' % (self.contractor_id.display_name or ''),
             'Kỳ: %s/%s' % (self.report_month or '', self.report_year or ''),
             'Ngày trình: %s' % (self.date_submitted or ''),
-            'Ngày duyệt: %s' % (self.date_approved or ''),
             'Đại diện nhà thầu: %s' % (self.representative_contractor or ''),
             'Đại diện chủ đầu tư: %s' % (self.representative_owner or ''),
             'Giá trị kỳ này: %.2f' % (self.total_value_period or 0.0),
             'Giá trị luỹ kế: %.2f' % (self.total_value_to_date or 0.0),
-            'Trạng thái: %s' % tt.get(self.state, self.state or ''),
             'Số dòng khối lượng: %s' % len(self.line_ids),
         ] + dong)
 
@@ -282,6 +285,10 @@ class RpProgressAcceptance(models.Model):
             if rec.state != 'proposed':
                 raise UserError(_(
                     "Chỉ BBN đã đề xuất mới duyệt được."))
+            # Ma trận phê duyệt: mặc định chỉ ghi nhắc lên nhật ký nếu
+            # còn thiếu chữ ký; tham số re_sign.approval_enforce = block
+            # thì chặn hẳn.
+            rec._check_approval()
             rec.state = 'approved'
             rec.date_approved = fields.Date.context_today(self)
             rec.message_post(body=_(

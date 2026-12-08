@@ -15,6 +15,8 @@
                 <field name="signature" widget="image" width="120px"
                        string="Chữ ký"/>
                 <field name="signed_on" string="Ký lúc"/>
+                <field name="signed_on_device" string="Ký trên máy lúc"
+                       optional="hide"/>
                 <field name="signed_uid" string="Tài khoản"
                        optional="hide"/>
                 <field name="signed_ip" string="IP" optional="hide"/>
@@ -47,6 +49,8 @@
                         </group>
                         <group>
                             <field name="signed_on"/>
+                            <field name="signed_on_device"
+                                   invisible="not signed_on_device"/>
                             <field name="signed_uid"/>
                             <field name="signed_ip"/>
                             <field name="is_valid"/>

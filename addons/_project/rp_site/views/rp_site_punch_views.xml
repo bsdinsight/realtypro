@@ -99,6 +99,8 @@
                             <field name="location"/>
                             <field name="diary_id" readonly="1"
                                    invisible="not diary_id"/>
+                            <field name="safety_inspection_id" readonly="1"
+                                   invisible="not safety_inspection_id"/>
                         </group>
                         <group>
                             <field name="severity"/>

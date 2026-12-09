@@ -8,8 +8,36 @@ nó quyết định chữ ký bảo chứng cho những gì. Bỏ sót một tr�
 hợp lệ — tệ hơn là không có chữ ký, vì giờ có cả một tấm ảnh nói rằng
 đã duyệt.
 """
+from contextlib import contextmanager
+
+from psycopg2 import IntegrityError
+
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import ConcurrencyError, UserError
+
+
+@contextmanager
+def khoa_trung_thi_lam_lai(cot='client_key'):
+    """Hai lượt gửi CÙNG khoá chống trùng tới máy chủ cùng lúc.
+
+    App chờ 15 giây không thấy trả lời thì gửi lại, trong khi lượt cũ vẫn
+    đang chạy trên máy chủ. Cả hai cùng tìm khoá, cùng không thấy, cùng
+    tạo — lượt về sau vấp UNIQUE, app báo "bị từ chối" cho một chữ ký
+    thật ra ĐÃ LÊN. Ném ``ConcurrencyError`` thì Odoo chạy lại cả lượt
+    bằng giao dịch mới; lúc đó bước tìm khoá thấy chữ ký của lượt kia.
+
+    Bản giống hệt ở ``rp_site/models/chong_trung.py`` (hai module không
+    phụ thuộc nhau).
+    """
+    try:
+        yield
+    except IntegrityError as e:
+        rang_buoc = getattr(getattr(e, 'diag', None), 'constraint_name', '') or ''
+        if cot in rang_buoc:
+            raise ConcurrencyError(
+                'Khoá chống trùng %s đang được một lượt gửi khác ghi — chạy '
+                'lại để lấy bản ghi của lượt đó.' % rang_buoc) from e
+        raise
 
 
 class ReSignable(models.AbstractModel):
@@ -227,7 +255,9 @@ class ReSignable(models.AbstractModel):
                 'xem bản mới và ký lại.', self.display_name))
         if not vals.get('signer_name') or not vals.get('signature'):
             raise UserError(_('Chữ ký gửi lên thiếu họ tên hoặc nét ký.'))
-        return self._ket_qua_ky(self._tao_chu_ky(vals))
+        with khoa_trung_thi_lam_lai():
+            chu_ky = self._tao_chu_ky(vals)
+        return self._ket_qua_ky(chu_ky)
 
     def _ket_qua_ky(self, chu_ky):
         self.invalidate_recordset(

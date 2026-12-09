@@ -4,8 +4,10 @@
 Mỗi phép thử ứng với một điều trang giải pháp đã hứa (Cây tài liệu, trang
 "App hiện trường — an toàn, ảnh và ký nghiệm thu trên dữ liệu thật").
 """
+from unittest.mock import patch
+
 from odoo import Command, fields
-from odoo.exceptions import UserError
+from odoo.exceptions import ConcurrencyError, UserError
 from odoo.tests.common import TransactionCase, new_test_user, tagged
 
 # Ảnh 1×1 điểm ảnh — đủ để Odoo nhận là ảnh.
@@ -72,6 +74,33 @@ class TestAppHienTruong(TransactionCase):
             self.assertEqual(
                 self.env[model].search_count([('client_key', '=', khoa)]),
                 1, model)
+
+    def test_hai_luot_cung_khoa_cung_luc_thi_chay_lai(self):
+        """Lượt gửi lại tới khi lượt cũ chưa ghi xong: bước tìm khoá không
+        thấy gì, tạo thì vấp UNIQUE. Phải ra ``ConcurrencyError`` (Odoo tự
+        chạy lại cả lượt, lúc đó tìm thấy bản ghi cũ) chứ không phải lỗi
+        "khoá đã được dùng" mà app sẽ hiện là bị từ chối."""
+        M = self.env['rp.site.toolbox'].with_user(self.ky_su)
+        vals = {'name': 'Hai lượt', 'project_id': self.project.id,
+                'client_key': 'k-hai-luot'}
+        M.ghi_tu_hien_truong(vals)
+        goc = type(M).search
+
+        def chua_thay(rs, domain, *a, **k):
+            # Giả lập lượt kia chưa ghi xong: tìm theo khoá thì không thấy.
+            if domain and domain[0][0] == 'client_key':
+                return rs.browse()
+            return goc(rs, domain, *a, **k)
+
+        with patch.object(type(M), 'search', chua_thay):
+            with self.assertRaises(ConcurrencyError), self.env.cr.savepoint():
+                M.ghi_tu_hien_truong(vals)
+        # Lỗi khác không phải khoá chống trùng thì vẫn để nguyên.
+        with self.assertRaises(Exception) as loi, self.env.cr.savepoint():
+            M.ghi_tu_hien_truong({'name': 'Thiếu dự án',
+                                  'client_key': 'k-thieu-du-an',
+                                  'project_id': False})
+        self.assertNotIsInstance(loi.exception, ConcurrencyError)
 
     # ------------------------------------------------------------------
     # Checklist

@@ -4,6 +4,8 @@ sổ sự cố/near-miss."""
 from odoo import Command, _, api, fields, models
 from odoo.exceptions import AccessError, UserError
 
+from .chong_trung import khoa_trung_thi_lam_lai
+
 
 class RpSiteSafetyTemplate(models.Model):
     """Mẫu checklist an toàn — văn phòng soạn, app tải về máy.
@@ -152,7 +154,8 @@ class RpSiteSafetyInspection(models.Model):
                 dong.append(cmd)
         if 'line_ids' in vals:
             vals['line_ids'] = dong
-        rec = self.create(vals)
+        with khoa_trung_thi_lam_lai():
+            rec = self.create(vals)
         # Dòng tạo theo đúng thứ tự lệnh, nên thứ tự id khớp thứ tự cờ.
         moi = rec.line_ids.sorted('id')
         for i, co in enumerate(tao_loi):

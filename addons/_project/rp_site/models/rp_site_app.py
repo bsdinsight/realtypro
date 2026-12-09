@@ -19,6 +19,8 @@ nên quyền của hệ thống áp nguyên vẹn — ở đây KHÔNG sudo đ�
 from odoo import Command, _, api, fields, models
 from odoo.exceptions import UserError
 
+from .chong_trung import khoa_trung_thi_lam_lai
+
 
 class RpSiteAppMixin(models.AbstractModel):
     """Khoá chống trùng + cửa ``ghi_tu_hien_truong`` cho một sổ.
@@ -43,7 +45,8 @@ class RpSiteAppMixin(models.AbstractModel):
             cu = self.search([('client_key', '=', khoa)], limit=1)
             if cu:
                 return cu.id
-        return self.create(vals).id
+        with khoa_trung_thi_lam_lai():
+            return self.create(vals).id
 
 
 # Sổ nào nhận ảnh từ app, và ảnh vào ô nào của sổ đó.
@@ -108,15 +111,16 @@ class IrAttachment(models.Model):
         doc = self._rp_doc_nhan_anh(model, vals)
         doc.check_access('write')
 
-        anh = self.create({
-            'name': vals.get('name') or 'anh-hien-truong.jpg',
-            'datas': vals['datas'],
-            'mimetype': vals.get('mimetype') or 'image/jpeg',
-            'res_model': model,
-            'res_id': doc.id,
-            'description': vals.get('description') or False,
-            'rp_client_key': khoa or False,
-        })
+        with khoa_trung_thi_lam_lai('rp_client_key'):
+            anh = self.create({
+                'name': vals.get('name') or 'anh-hien-truong.jpg',
+                'datas': vals['datas'],
+                'mimetype': vals.get('mimetype') or 'image/jpeg',
+                'res_model': model,
+                'res_id': doc.id,
+                'description': vals.get('description') or False,
+                'rp_client_key': khoa or False,
+            })
         doc.write({o: [Command.link(anh.id)]})
 
         if model == 'rp.site.safety.inspection.line' and doc.punch_id:

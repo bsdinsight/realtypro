@@ -8,6 +8,8 @@ thu — thanh toán (smart button trên HĐ nhà thầu).
 """
 from odoo import _, api, fields, models
 
+from .chong_trung import khoa_trung_thi_lam_lai
+
 
 class RpSitePunch(models.Model):
     _name = 'rp.site.punch'
@@ -101,7 +103,8 @@ class RpSitePunch(models.Model):
             cu = self.search([('client_key', '=', khoa)], limit=1)
             if cu:
                 return cu.id
-        return self.create(vals).id
+        with khoa_trung_thi_lam_lai():
+            return self.create(vals).id
 
     @api.model_create_multi
     def create(self, vals_list):

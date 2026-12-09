@@ -45,14 +45,28 @@
                         <group>
                             <field name="inspector_id"
                                    widget="many2one_avatar_user"/>
-                            <field name="result"/>
+                            <field name="template_id"
+                                   options="{'no_create': True}"
+                                   readonly="state != 'draft'"/>
+                            <field name="result"
+                                   placeholder="Tự đề xuất khi Hoàn tất"/>
                         </group>
                     </group>
-                    <field name="line_ids">
-                        <list editable="bottom">
+                    <field name="line_ids" readonly="state != 'draft'">
+                        <list editable="bottom"
+                              decoration-danger="result == 'not_ok'"
+                              decoration-muted="result == 'na'">
+                            <field name="sequence" widget="handle"/>
                             <field name="name"/>
-                            <field name="result"/>
+                            <field name="result"
+                                   placeholder="Chưa chấm"/>
                             <field name="note"/>
+                            <field name="attachment_ids"
+                                   widget="many2many_tags" optional="hide"/>
+                            <field name="punch_id" optional="show"/>
+                            <button name="action_tao_loi" type="object"
+                                    string="Tạo lỗi" icon="fa-wrench"
+                                    invisible="result != 'not_ok' or punch_id"/>
                         </list>
                     </field>
                     <field name="findings"
@@ -68,6 +82,62 @@
         <field name="name">Kiểm tra an toàn</field>
         <field name="res_model">rp.site.safety.inspection</field>
         <field name="view_mode">list,form</field>
+    </record>
+
+    <!-- ══════════ Mẫu checklist an toàn ══════════ -->
+    <record id="view_rp_site_safety_template_list" model="ir.ui.view">
+        <field name="name">rp.site.safety.template.list</field>
+        <field name="model">rp.site.safety.template</field>
+        <field name="arch" type="xml">
+            <list>
+                <field name="sequence" widget="handle"/>
+                <field name="name"/>
+                <field name="project_ids" widget="many2many_tags"/>
+                <field name="line_count"/>
+                <field name="active" column_invisible="True"/>
+            </list>
+        </field>
+    </record>
+
+    <record id="view_rp_site_safety_template_form" model="ir.ui.view">
+        <field name="name">rp.site.safety.template.form</field>
+        <field name="model">rp.site.safety.template</field>
+        <field name="arch" type="xml">
+            <form string="Mẫu checklist an toàn">
+                <sheet>
+                    <widget name="web_ribbon" title="Đã lưu trữ"
+                            bg_color="text-bg-danger" invisible="active"/>
+                    <div class="oe_title">
+                        <h1><field name="name"
+                                   placeholder="Ví dụ: Kiểm tra buổi sáng"/></h1>
+                    </div>
+                    <group>
+                        <field name="project_ids" widget="many2many_tags"
+                               options="{'no_create': True}"
+                               placeholder="Để trống là dùng cho mọi dự án"/>
+                        <field name="active" invisible="1"/>
+                    </group>
+                    <field name="line_ids">
+                        <list editable="bottom">
+                            <field name="sequence" widget="handle"/>
+                            <field name="name"/>
+                        </list>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_rp_site_safety_template" model="ir.actions.act_window">
+        <field name="name">Mẫu checklist an toàn</field>
+        <field name="res_model">rp.site.safety.template</field>
+        <field name="view_mode">list,form</field>
+        <field name="help" type="html">
+            <p class="o_view_nocontent_smiling_face">Soạn mẫu checklist an toàn</p>
+            <p>Mỗi mẫu là một danh sách mục. Phiếu kiểm tra chọn mẫu thì
+               chép sẵn các mục; app hiện trường tải mẫu về máy để kiểm tra
+               cả khi mất sóng.</p>
+        </field>
     </record>
 
     <!-- ══════════ Toolbox meeting ══════════ -->

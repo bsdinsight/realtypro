@@ -25,4 +25,9 @@
     <menuitem id="menu_rp_site_incident" name="Sự cố / near-miss"
               parent="menu_rp_site_hse"
               action="action_rp_site_incident" sequence="30"/>
+
+    <menuitem id="menu_rp_site_safety_template" name="Mẫu checklist an toàn"
+              parent="menu_rp_site_hse"
+              action="action_rp_site_safety_template" sequence="90"
+              groups="re_base.group_re_manager"/>
 </odoo>

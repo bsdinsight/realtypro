@@ -8,8 +8,36 @@ nó quyết định chữ ký bảo chứng cho những gì. Bỏ sót một tr�
 hợp lệ — tệ hơn là không có chữ ký, vì giờ có cả một tấm ảnh nói rằng
 đã duyệt.
 """
+from contextlib import contextmanager
+
+from psycopg2 import IntegrityError
+
 from odoo import _, api, fields, models
-from odoo.exceptions import UserError
+from odoo.exceptions import ConcurrencyError, UserError
+
+
+@contextmanager
+def khoa_trung_thi_lam_lai(cot='client_key'):
+    """Hai lượt gửi CÙNG khoá chống trùng tới máy chủ cùng lúc.
+
+    App chờ 15 giây không thấy trả lời thì gửi lại, trong khi lượt cũ vẫn
+    đang chạy trên máy chủ. Cả hai cùng tìm khoá, cùng không thấy, cùng
+    tạo — lượt về sau vấp UNIQUE, app báo "bị từ chối" cho một chữ ký
+    thật ra ĐÃ LÊN. Ném ``ConcurrencyError`` thì Odoo chạy lại cả lượt
+    bằng giao dịch mới; lúc đó bước tìm khoá thấy chữ ký của lượt kia.
+
+    Bản giống hệt ở ``rp_site/models/chong_trung.py`` (hai module không
+    phụ thuộc nhau).
+    """
+    try:
+        yield
+    except IntegrityError as e:
+        rang_buoc = getattr(getattr(e, 'diag', None), 'constraint_name', '') or ''
+        if cot in rang_buoc:
+            raise ConcurrencyError(
+                'Khoá chống trùng %s đang được một lượt gửi khác ghi — chạy '
+                'lại để lấy bản ghi của lượt đó.' % rang_buoc) from e
+        raise
 
 
 class ReSignable(models.AbstractModel):
@@ -28,6 +56,12 @@ class ReSignable(models.AbstractModel):
         string='Tình trạng ký', compute='_compute_sign_state')
     sign_warning = fields.Char(
         string='Cảnh báo chữ ký', compute='_compute_sign_state')
+    sign_hash = fields.Char(
+        string='Mã băm hiện hành', compute='_compute_sign_hash',
+        help='Mã băm của nội dung chịu trách nhiệm NGAY LÚC ĐỌC. App hiện '
+             'trường đọc mã này cùng nội dung đem cho người ký xem, rồi '
+             'gửi lại khi ký: biên bản đổi trong lúc chờ sóng thì hai mã '
+             'lệch và chữ ký bị từ chối.')
 
     # ------------------------------------------------------------------
     def _sign_payload(self):
@@ -40,6 +74,11 @@ class ReSignable(models.AbstractModel):
         raise NotImplementedError(
             'Model %s kế thừa re.signable thì phải khai _sign_payload()'
             % self._name)
+
+    def _compute_sign_hash(self):
+        Sig = self.env['re.signature']
+        for rec in self:
+            rec.sign_hash = Sig._bam(rec._sign_payload()) if rec.id else False
 
     def _compute_sign_state(self):
         for rec in self:
@@ -133,6 +172,101 @@ class ReSignable(models.AbstractModel):
             if hasattr(rec, 'message_post'):
                 rec.message_post(body=thong_diep)
         return True
+
+    # ------------------------------------------------------------------
+    # Tạo chữ ký — MỘT đường cho cả hộp thoại web lẫn app
+    # ------------------------------------------------------------------
+    def _tao_chu_ky(self, vals):
+        """Ghi một chữ ký lên chứng từ này, băm nội dung ngay lúc ghi.
+
+        Web (hộp thoại ký) và app hiện trường cùng đi qua đây, để không
+        bao giờ có hai cách ký cho ra hai loại chữ ký khác nhau.
+        """
+        self.ensure_one()
+        from odoo.addons.re_sign.models.re_signature import VAI
+        Sig = self.env['re.signature']
+        # IP lấy từ request, có thể không có (cron, test, gọi từ shell).
+        ip = False
+        try:
+            from odoo.http import request as _rq
+            if _rq and _rq.httprequest:
+                ip = _rq.httprequest.remote_addr
+        except Exception:
+            ip = False
+        chu_ky = Sig.create({
+            'res_model': self._name,
+            'res_id': self.id,
+            'role': vals.get('role') or 'owner',
+            'signer_name': vals.get('signer_name'),
+            'signer_title': vals.get('signer_title') or False,
+            'partner_id': vals.get('partner_id') or False,
+            'signature': vals.get('signature'),
+            'signed_ip': ip,
+            'signed_on_device': vals.get('signed_on_device') or False,
+            'client_key': vals.get('client_key') or False,
+            'doc_hash': Sig._bam(self._sign_payload()),
+        })
+        if hasattr(self, 'message_post'):
+            vai = dict(VAI).get(chu_ky.role, chu_ky.role)
+            if vals.get('client_key'):
+                body = _('%(ten)s (%(vai)s) đã ký duyệt trên app hiện '
+                         'trường; người thu chữ ký: %(thu)s.',
+                         ten=chu_ky.signer_name, vai=vai,
+                         thu=self.env.user.name)
+            else:
+                body = _('%(ten)s (%(vai)s) đã ký duyệt.',
+                         ten=chu_ky.signer_name, vai=vai)
+            self.message_post(body=body)
+        return chu_ky
+
+    def ky_tu_hien_truong(self, vals):
+        """Cửa vào cho app: ký lên chứng từ này.
+
+        ``vals``: ``client_key``, ``seen_hash`` (``sign_hash`` app đọc
+        được lúc đem biên bản cho người ký xem), ``role``, ``signer_name``,
+        ``signer_title``, ``partner_id``, ``signature`` (PNG base64),
+        ``signed_on_device``.
+
+        **Không ký mù.** Ký lúc mất sóng thì giữa lúc xem và lúc chữ ký tới
+        máy chủ, biên bản có thể đã bị sửa trên web. Nhận chữ ký khi đó là
+        để nó bảo chứng cho nội dung người ký chưa từng thấy — nên mã băm
+        lúc xem phải khớp mã băm bây giờ, lệch là từ chối.
+
+        Trả về ``{signature_id, approval_missing, approval_ok}`` để app
+        hiện còn thiếu chữ ký của vai nào.
+        """
+        self.ensure_one()
+        vals = dict(vals or {})
+        Sig = self.env['re.signature']
+        khoa = vals.get('client_key')
+        if khoa:
+            cu = Sig.search([('client_key', '=', khoa)], limit=1)
+            if cu:
+                return self._ket_qua_ky(cu)
+        da_xem = vals.get('seen_hash')
+        if not da_xem:
+            raise UserError(_(
+                'Chữ ký gửi lên thiếu mốc phiên bản người ký đã xem, nên '
+                'không biết người ký đã thấy nội dung nào. Mở lại biên bản '
+                'trên app rồi ký lại.'))
+        if da_xem != Sig._bam(self._sign_payload()):
+            raise UserError(_(
+                '%s đã thay đổi sau khi người ký xem trên máy. Cần mở lại, '
+                'xem bản mới và ký lại.', self.display_name))
+        if not vals.get('signer_name') or not vals.get('signature'):
+            raise UserError(_('Chữ ký gửi lên thiếu họ tên hoặc nét ký.'))
+        with khoa_trung_thi_lam_lai():
+            chu_ky = self._tao_chu_ky(vals)
+        return self._ket_qua_ky(chu_ky)
+
+    def _ket_qua_ky(self, chu_ky):
+        self.invalidate_recordset(
+            ['signature_ids', 'approval_missing', 'approval_ok'])
+        return {
+            'signature_id': chu_ky.id,
+            'approval_missing': self.approval_missing or '',
+            'approval_ok': self.approval_ok,
+        }
 
     # ------------------------------------------------------------------
     def action_open_sign_wizard(self):

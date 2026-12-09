@@ -54,31 +54,12 @@ class ReSignWizard(models.TransientModel):
                 'được — ký lên một chứng từ không băm được nội dung thì '
                 'chữ ký chẳng bảo chứng điều gì.') % self.res_model)
 
-        Sig = self.env['re.signature']
-        # IP lấy từ request, có thể không có (cron, test, gọi từ shell).
-        ip = False
-        req = getattr(self.env, 'request', None) or None
-        try:
-            from odoo.http import request as _rq
-            if _rq and _rq.httprequest:
-                ip = _rq.httprequest.remote_addr
-        except Exception:
-            ip = False
-
-        chu_ky = Sig.create({
-            'res_model': self.res_model,
-            'res_id': self.res_id,
+        # Cùng một đường với app hiện trường (re.signable._tao_chu_ky).
+        doc._tao_chu_ky({
             'role': self.role,
             'signer_name': self.signer_name,
             'signer_title': self.signer_title,
             'partner_id': self.partner_id.id,
             'signature': self.signature,
-            'signed_ip': ip,
-            'doc_hash': Sig._bam(doc._sign_payload()),
         })
-        if hasattr(doc, 'message_post'):
-            doc.message_post(body=_(
-                '%(ten)s (%(vai)s) đã ký duyệt.',
-                ten=self.signer_name,
-                vai=dict(VAI).get(self.role, self.role)))
         return {'type': 'ir.actions.act_window_close'}

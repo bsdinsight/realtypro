@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="view_re_project_form_rp_site_hse" model="ir.ui.view">
+        <field name="name">re.project.form.rp_site.hse</field>
+        <field name="model">re.project</field>
+        <field name="inherit_id" ref="re_base.view_re_project_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//notebook" position="inside">
+                <page string="An toàn lao động" name="rp_site_hse">
+                    <group>
+                        <field name="hse_alert_user_ids"
+                               widget="many2many_tags_avatar"
+                               options="{'no_create': True}"/>
+                    </group>
+                    <div class="text-muted">
+                        Có sự cố an toàn ghi cho dự án (trên web hoặc từ app
+                        hiện trường), mỗi người ở đây nhận một việc cần làm
+                        hạn trong ngày kèm thông báo. Người không có quyền
+                        đọc sự cố sẽ bị bỏ qua và ghi lại trên sự cố.
+                    </div>
+                </page>
+            </xpath>
+        </field>
+    </record>
+</odoo>

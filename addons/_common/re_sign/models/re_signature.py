@@ -45,6 +45,20 @@ class ReSignature(models.Model):
         'res.users', string='Tài khoản ký', required=True, readonly=True,
         default=lambda self: self.env.user)
     signed_ip = fields.Char(string='Địa chỉ IP', readonly=True)
+    # Ký trên app lúc mất sóng thì chữ ký tới máy chủ muộn hơn lúc ký
+    # thật, có khi cả ngày. "Ký lúc" vẫn là giờ MÁY CHỦ nhận (giờ không ai
+    # chỉnh được); giờ trên máy ghi riêng để đối chiếu, không thay thế.
+    signed_on_device = fields.Datetime(
+        string='Ký trên máy lúc', readonly=True,
+        help='Giờ trên điện thoại lúc các bên ký (app hiện trường). Có thể '
+             'sớm hơn "Ký lúc" nếu ký khi mất sóng.')
+    client_key = fields.Char(
+        string='Khoá chống trùng', copy=False, index=True, readonly=True,
+        help='Do app hiện trường sinh ra. Gửi lại cùng khoá thì máy chủ '
+             'trả về chữ ký cũ chứ không ký thêm lần nữa.')
+
+    _uniq_client_key = models.Constraint(
+        'UNIQUE(client_key)', 'Khoá chống trùng của chữ ký đã được dùng.')
 
     doc_hash = fields.Char(
         string='Mã băm lúc ký', readonly=True, required=True,
